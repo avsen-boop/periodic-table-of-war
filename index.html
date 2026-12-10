@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Periodic Table of War</title>
+<meta name="claude:search" content="An interactive periodic table that highlights elements that shaped warfare, from bronze-age copper and tin to uranium and conflict minerals. Clicking a highlighted element opens its war story, a link to course material on metals in life, and a source. It has era filters, search and a timeline. Dark military-map style; a geology class extra-credit project.">
+
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0d1420;
+    --bg-2: #121b2a;
+    --panel: #162133;
+    --line: rgba(120, 160, 200, 0.08);
+    --line-strong: rgba(120, 160, 200, 0.18);
+    --text: #e6edf5;
+    --muted: #9aabbf;
+    --dim-tile: #1a2434;
+    --dim-text: #5f708a;
+    --focus: #ffffff;
+    --course: #3ddc84;
+    --course-bg: rgba(61, 220, 132, 0.08);
+
+    /* Era colors: Okabe–Ito colorblind-safe palette */
+    --era-ancient: #E69F00;
+    --era-early: #F0E442;
+    --era-ww1: #56B4E9;
+    --era-ww2: #CC79A7;
+    --era-cold: #2EC4A0;
+
+    --head-font: "Stencil Std", "Stencil", "DIN Condensed", "Bahnschrift Condensed", "Arial Narrow", "Roboto Condensed", Impact, sans-serif;
+    --body-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(var(--line-strong) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line-strong) 1px, transparent 1px),
+      linear-gradient(var(--line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px),
+      radial-gradient(ellipse at 50% 0%, #1b2940 0%, var(--bg) 70%);
+    background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px, 100% 100%;
+    background-attachment: fixed;
+    color: var(--text);
+    font-family: var(--body-font);
+    line-height: 1.5;
+    overflow-x: hidden;
+  }
+
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 0 24px; }
+  @media (max-width: 600px) { .wrap { padding: 0 16px; } }
+
+  /* ---------- Header ---------- */
+  header { padding: 40px 0 16px; }
+  .classification {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.2em;
+    color: var(--muted); text-transform: uppercase;
+  }
+  h1 {
+    font-family: var(--head-font);
+    font-size: clamp(32px, 6vw, 64px);
+    letter-spacing: 0.04em; text-transform: uppercase;
+    line-height: 1; margin: 8px 0 10px; font-weight: 700;
+  }
+  .subtitle { font-size: clamp(15px, 2vw, 19px); color: #c8d4e2; margin: 0 0 8px; max-width: 46em; }
+  .byline { font-family: var(--mono); font-size: 12px; color: var(--muted); margin: 0; }
+
+  h2 {
+    font-family: var(--head-font); text-transform: uppercase; letter-spacing: 0.08em;
+    font-size: 22px; margin: 0 0 12px; font-weight: 700;
+  }
+
+  /* ---------- Controls ---------- */
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center;
+    margin: 20px 0 16px; padding: 12px 14px;
+    background: rgba(22, 33, 51, 0.8); border: 1px solid var(--line-strong); border-radius: 8px;
+  }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  .filter-btn {
+    font: 600 13px var(--body-font); color: var(--text);
+    background: transparent; border: 1px solid var(--line-strong); border-radius: 999px;
+    padding: 6px 12px 6px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+    transition: background .15s, border-color .15s;
+  }
+  .filter-btn:hover { background: rgba(255,255,255,0.05); }
+  .filter-btn[aria-pressed="true"] { background: rgba(255,255,255,0.12); border-color: var(--text); }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; flex: none; }
+  .search { flex: 1 1 220px; display: flex; align-items: center; gap: 8px; }
+  .search input {
+    width: 100%; font: 14px var(--body-font); color: var(--text);
+    background: var(--bg); border: 1px solid var(--line-strong); border-radius: 6px; padding: 8px 10px;
+  }
+  .search input::placeholder { color: var(--dim-text); }
+  .status { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  /* ---------- Periodic table ---------- */
+  .table-scroll { overflow-x: auto; padding: 4px 2px 8px; }
+  .ptable {
+    display: grid;
+    grid-template-columns: repeat(18, minmax(0, 1fr));
+    grid-template-rows: repeat(7, auto) 14px repeat(2, auto);
+    gap: 4px; min-width: 680px;
+  }
+  .tile {
+    aspect-ratio: 1 / 1; border-radius: 4px; position: relative;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: var(--body-font); padding: 0; min-width: 0;
+  }
+  .tile .num { position: absolute; top: 3px; left: 4px; font-size: clamp(8px, 0.75vw, 10px); font-family: var(--mono); line-height: 1; }
+  .tile .sym { font-weight: 700; font-size: clamp(11px, 1.45vw, 19px); line-height: 1; }
+  .tile.plain { background: var(--dim-tile); color: var(--dim-text); border: 1px solid rgba(255,255,255,0.03); }
+  .tile.gap { background: transparent; border: 1px dashed rgba(255,255,255,0.08); color: var(--dim-text); font-size: 9px; font-family: var(--mono); }
+  .tile.featured {
+    border: none; cursor: pointer; color: #0b1018;
+    background: var(--c);
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.3), 0 0 14px -2px var(--c);
+    transition: transform .12s ease, opacity .18s ease, filter .18s ease, box-shadow .12s ease;
+  }
+  .tile.featured .icon { position: absolute; top: 2px; right: 3px; font-size: clamp(8px, 0.8vw, 12px); line-height: 1; }
+  .tile.featured .num { color: rgba(11,16,24,0.75); font-weight: 600; }
+  .tile.featured:hover, .tile.featured.hl {
+    transform: scale(1.14); z-index: 2;
+    box-shadow: 0 0 0 2px #fff, 0 0 22px var(--c);
+  }
+  .tile.featured.active { box-shadow: 0 0 0 3px #fff, 0 0 26px var(--c); z-index: 3; }
+  .tile.featured.faded { opacity: 0.18; filter: grayscale(0.8); box-shadow: none; }
+  .tile-note { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+  @media (min-width: 761px) { .swipe-hint { display: none; } }
+
+  /* ---------- Timeline ---------- */
+  section.block { margin: 36px 0; }
+  .timeline-card {
+    background: rgba(22, 33, 51, 0.8); border: 1px solid var(--line-strong); border-radius: 8px;
+    padding: 12px 0 8px;
+  }
+  .tl-scroll { overflow-x: auto; padding: 0 20px; }
+  .tl { position: relative; min-width: 960px; }
+  .tl-dots { position: relative; }
+  .tl-axis { position: relative; height: 44px; border-top: 2px solid var(--muted); }
+  .tl-band { position: absolute; top: 0; bottom: 0; }
+  .tl-band:nth-child(odd) { background: rgba(255,255,255,0.025); }
+  .tl-band span {
+    position: absolute; bottom: 2px; left: 4px; font-family: var(--mono); font-size: 9px;
+    color: var(--dim-text); letter-spacing: 0.05em; white-space: nowrap;
+  }
+  .tl-tick { position: absolute; top: -2px; transform: translateX(-50%); font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; }
+  .tl-tick::before { content: ""; display: block; width: 1px; height: 6px; background: var(--muted); margin: 0 auto 2px; }
+  .tl-break {
+    position: absolute; top: -9px; transform: translateX(-50%); font-family: var(--mono);
+    font-size: 13px; font-weight: 700; color: var(--text); background: var(--panel); padding: 0 2px; line-height: 14px;
+  }
+  .dot {
+    position: absolute; transform: translateX(-50%);
+    width: 30px; height: 30px; border-radius: 50%; border: none; cursor: pointer;
+    background: var(--c); color: #0b1018; font: 700 11px var(--body-font);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.4);
+    transition: transform .12s ease, opacity .18s ease, box-shadow .12s ease;
+  }
+  .dot::after {
+    content: ""; position: absolute; left: 50%; top: 100%; width: 1px;
+    height: var(--stem); background: var(--c); opacity: 0.6; pointer-events: none;
+  }
+  .dot:hover, .dot.hl { transform: translateX(-50%) scale(1.25); box-shadow: 0 0 0 2px #fff, 0 0 16px var(--c); z-index: 2; }
+  .dot.active { box-shadow: 0 0 0 3px #fff, 0 0 18px var(--c); z-index: 3; }
+  .dot.faded { opacity: 0.18; }
+
+  /* ---------- Detail panel ---------- */
+  .scrim { display: none; }
+  .panel {
+    position: fixed; top: 0; right: 0; height: 100%; width: min(440px, 100%);
+    background: var(--panel); border-left: 1px solid var(--line-strong);
+    box-shadow: -20px 0 40px rgba(0,0,0,0.45);
+    transform: translateX(105%); transition: transform .22s ease, visibility 0s linear .22s;
+    visibility: hidden;
+    z-index: 50; display: flex; flex-direction: column;
+  }
+  .panel.open { transform: translateX(0); visibility: visible; transition: transform .22s ease; }
+  .panel-head {
+    padding: 18px 20px 14px; border-bottom: 1px solid var(--line-strong);
+    display: flex; gap: 14px; align-items: flex-start;
+  }
+  .big-tile {
+    flex: none; width: 72px; height: 72px; border-radius: 6px; background: var(--c); color: #0b1018;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative;
+  }
+  .big-tile .num { position: absolute; top: 4px; left: 6px; font: 600 11px var(--mono); }
+  .big-tile .sym { font: 800 30px var(--body-font); line-height: 1; }
+  .big-tile .icon { position: absolute; top: 3px; right: 4px; font-size: 14px; }
+  .panel-title { flex: 1; min-width: 0; }
+  .panel-title h3 { margin: 0 0 6px; font: 700 24px/1.15 var(--head-font); letter-spacing: 0.03em; text-transform: uppercase; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag {
+    font: 600 11px var(--mono); letter-spacing: 0.06em; text-transform: uppercase;
+    padding: 3px 8px; border-radius: 4px; color: #0b1018; background: var(--c);
+  }
+  .tag.year { background: transparent; color: var(--text); border: 1px solid var(--line-strong); }
+  .close-btn {
+    flex: none; background: transparent; border: 1px solid var(--line-strong); color: var(--text);
+    width: 34px; height: 34px; border-radius: 6px; font-size: 18px; cursor: pointer; line-height: 1;
+  }
+  .close-btn:hover { background: rgba(255,255,255,0.08); }
+  .panel-body { padding: 16px 20px; overflow-y: auto; flex: 1; }
+  .sec { margin: 0 0 18px; }
+  .sec h4 {
+    margin: 0 0 6px; font: 700 13px var(--body-font); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+  }
+  .sec p { margin: 0; font-size: 15px; }
+  .sec.course {
+    border: 2px solid var(--course); border-left-width: 6px; background: var(--course-bg);
+    border-radius: 6px; padding: 12px 14px;
+  }
+  .sec.course h4 { color: var(--course); }
+  .sec.source p { font-size: 13px; color: var(--muted); font-style: italic; }
+  .panel-foot {
+    padding: 12px 20px; border-top: 1px solid var(--line-strong);
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  }
+  .nav-btn {
+    font: 600 13px var(--body-font); color: var(--text); background: rgba(255,255,255,0.06);
+    border: 1px solid var(--line-strong); border-radius: 6px; padding: 8px 12px; cursor: pointer;
+  }
+  .nav-btn:hover { background: rgba(255,255,255,0.12); }
+  .pos { font: 12px var(--mono); color: var(--muted); }
+
+  @media (max-width: 760px) {
+    .panel {
+      top: auto; bottom: 0; left: 0; right: 0; width: 100%; height: auto; max-height: 78vh;
+      border-left: none; border-top: 1px solid var(--line-strong); border-radius: 14px 14px 0 0;
+      transform: translateY(105%); box-shadow: 0 -20px 40px rgba(0,0,0,0.5);
+    }
+    .panel.open { transform: translateY(0); }
+    .panel::before {
+      content: ""; display: block; width: 40px; height: 4px; border-radius: 2px;
+      background: var(--line-strong); margin: 8px auto 0;
+    }
+    .scrim.show { display: block; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 40; }
+    .panel-head { padding: 10px 16px 12px; }
+    .big-tile { width: 56px; height: 56px; }
+    .big-tile .sym { font-size: 24px; }
+    .panel-title h3 { font-size: 20px; }
+    .panel-body { padding: 14px 16px; }
+    .panel-foot { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  }
+
+  /* ---------- Bottom sections ---------- */
+  .card {
+    background: rgba(22, 33, 51, 0.8); border: 1px solid var(--line-strong); border-radius: 8px; padding: 18px 20px;
+  }
+  .learned p { margin: 0; font-size: 16px; color: #c8d4e2; }
+  .sources ol { margin: 0; padding-left: 1.4em; }
+  .sources li { margin: 0 0 6px; font-size: 14px; color: #c8d4e2; }
+  .sources .syms { font: 600 12px var(--mono); color: var(--muted); margin-left: 6px; }
+  footer { padding: 24px 0 48px; font: 12px var(--mono); color: var(--dim-text); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0s !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <div class="classification">// Field briefing · Elements of conflict</div>
+    <h1>The Periodic Table of War</h1>
+    <p class="subtitle">How trace metals armed history — and what war taught me about metals in life</p>
+    <p class="byline">GEOL 165 Extra Credit · Arjun Sen</p>
+  </header>
+
+  <div class="controls" role="region" aria-label="Filters">
+    <div class="filters" id="filters" role="group" aria-label="Filter by era"></div>
+    <label class="search">
+      <span class="sr-only">Search elements</span>
+      <input type="search" id="search" placeholder="Search name, symbol or keyword (e.g. nitrogen, meteorite, Haber)" autocomplete="off">
+    </label>
+    <span class="status" id="status" aria-live="polite"></span>
+  </div>
+
+  <main>
+    <section aria-label="Periodic table">
+      <div class="table-scroll">
+        <div class="ptable" id="ptable"></div>
+      </div>
+      <p class="tile-note">Colored tiles are clickable. <span class="swipe-hint">Swipe sideways to see the whole table.</span></p>
+    </section>
+
+    <section class="block" aria-labelledby="tl-h">
+      <h2 id="tl-h">Timeline</h2>
+      <div class="timeline-card">
+        <div class="tl-scroll">
+          <div class="tl" id="timeline"></div>
+        </div>
+      </div>
+      <p class="tile-note">The time axis is broken into segments (≈) so that ancient and modern events both fit.</p>
+    </section>
+
+    <section class="block learned" aria-labelledby="learned-h">
+      <h2 id="learned-h">What I learned</h2>
+      <div class="card">
+        <!-- STUDENT WRITES THIS -->
+        <p>Looking at the minerals used in warfare throughout history gave me a new appreciation for how valuable natural resources are and how much it matters to understand them. From the copper and tin behind ancient bronze weapons to the iron and rare earth elements used in modern technology, access to specific materials has shaped conflicts and shifted the balance of power across eras. Seeing how closely human history is tied to what lies beneath the surface makes the importance of studying geology much clearer. Geology is not just about identifying rocks and minerals; it is about understanding the resources that societies rely on and compete for.</p>
+      </div>
+    </section>
+
+    <section class="block sources" aria-labelledby="sources-h">
+      <h2 id="sources-h">Sources</h2>
+      <div class="card">
+        <ol id="sources"></ol>
+      </div>
+    </section>
+  </main>
+
+  <footer>GEOL 165 · Metals in Life · USC</footer>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="panel" id="panel" role="dialog" aria-modal="false" aria-labelledby="p-name" aria-hidden="true">
+  <div class="panel-head">
+    <div class="big-tile" id="p-tile"><span class="num" id="p-num"></span><span class="icon" id="p-icon" aria-hidden="true"></span><span class="sym" id="p-sym"></span></div>
+    <div class="panel-title">
+      <h3 id="p-name"></h3>
+      <div class="tags" id="p-tags"></div>
+    </div>
+    <button class="close-btn" id="p-close" aria-label="Close panel">✕</button>
+  </div>
+  <div class="panel-body">
+    <div class="sec war"><h4>⚔️ In war</h4><p id="p-war"></p></div>
+    <div class="sec course"><h4>🔬 Course link · GEOL 165</h4><p id="p-course"></p></div>
+    <div class="sec source"><h4>📚 Source</h4><p id="p-source"></p></div>
+  </div>
+  <div class="panel-foot">
+    <button class="nav-btn" id="p-prev" aria-label="Previous element in time">← Prev</button>
+    <span class="pos" id="p-pos"></span>
+    <button class="nav-btn" id="p-next" aria-label="Next element in time">Next →</button>
+  </div>
+</aside>
+
+<script>
+/* =====================================================================
+   WAR_ELEMENTS — edit the text here.
+   era: one or more of "ancient", "early", "ww1", "ww2", "cold"
+        (first one sets the color; all are used by the filter buttons)
+   sortYear: number used for ordering/timeline (negative = BCE)
+   ===================================================================== */
+const WAR_ELEMENTS = [
+  {
+    symbol: "Fe", name: "Iron", number: 26, era: ["ancient"],
+    yearLabel: "c. 1323 BCE", sortYear: -1323, icon: "🗡️",
+    war: "Tutankhamun was buried with a dagger whose iron blade came from a meteorite, identified by its high nickel content. Before people could smelt iron well, iron from the sky was a prized weapon metal.",
+    course: "Iron is the heaviest element that stars make by ordinary fusion; heavier elements need neutron capture. Iron-nickel meteorites are leftovers of that cosmic chemistry. Iron also runs life — from Fe(II) vs Fe(III) chemistry to the iron in hemoglobin and nitrogenase.",
+    source: "Comelli et al. (2016), Meteoritics & Planetary Science."
+  },
+  {
+    symbol: "Cu", name: "Copper (and Sn, tin)", number: 29, era: ["ancient"],
+    yearLabel: "Bronze Age", sortYear: -2000, icon: "🛡️",
+    war: "Bronze — copper alloyed with roughly 10% tin — made the swords, spearheads, and armor of the Bronze Age. Tin deposits were few and far away, so bronze armies depended on long-distance trade; historians still debate how much disrupted trade contributed to the Late Bronze Age collapse.",
+    course: "Copper became biologically important only after the oceans became oxygenated; newer (eukaryotic) enzymes lean on copper and zinc, while ancient enzymes use iron, manganese and cobalt — “your enzymes are fossils of ancient seawater.”",
+    source: "GEOL 165 Lecture 18; general archaeological literature on Bronze Age metallurgy."
+  },
+  {
+    symbol: "Sn", name: "Tin", number: 50, era: ["ancient"],
+    yearLabel: "Bronze Age", sortYear: -1800, icon: "🔩",
+    war: "The scarce half of bronze; controlling tin supply meant controlling weapon production. Today tin is one of the four “conflict minerals” (tin, tantalum, tungsten, gold) linked to armed groups in eastern Congo.",
+    course: "Where a metal is concentrated depends on geology and ocean chemistry over billions of years — the same “history of metals” theme from Lecture 18.",
+    source: "U.S. Dodd-Frank Act Section 1502 (2010) on conflict minerals."
+  },
+  {
+    symbol: "Pb", name: "Lead", number: 82, era: ["ancient"],
+    yearLabel: "Roman Republic", sortYear: -100, icon: "🎯",
+    war: "Roman and Greek slingers hurled cast lead bullets (glandes), some inscribed with insults for the enemy. Lead pollution from Roman lead-silver mining is recorded in Greenland ice, and it rose and fell with wars and political instability during the Roman Republic, then plunged with the Antonine plague.",
+    course: "Nriagu’s work on Roman lead exposure; lead’s toxicity to the nervous system; our own campus soil lab, where California’s residential screening level is 80 ppm.",
+    source: "McConnell et al. (2018), PNAS 115: 5726–5731."
+  },
+  {
+    symbol: "Ag", name: "Silver", number: 47, era: ["ancient"],
+    yearLabel: "Roman Empire", sortYear: 50, icon: "🪙",
+    war: "Silver coins paid soldiers. The Roman lead emissions in Greenland ice come from lead-silver mining, and the silver content of Roman coinage declined in parallel with those emissions.",
+    course: "Ice cores and isotopes let scientists read economic and military history from chemistry — the same detective logic as tracing lead or iron sources with isotopes.",
+    source: "McConnell et al. (2018), PNAS."
+  },
+  {
+    symbol: "K", name: "Potassium (saltpeter)", number: 19, era: ["early"],
+    yearLabel: "Gunpowder era", sortYear: 1500, icon: "💥",
+    war: "Black powder is about 75% saltpeter (potassium nitrate), 15% charcoal, and 10% sulfur. The nitrate is the oxidizer that makes it burn explosively, so for centuries nations hunted for nitrate sources.",
+    course: "Fixed (usable) nitrogen is scarce in nature — the same reason phytoplankton in much of the ocean are nitrogen-limited.",
+    source: "Standard gunpowder composition."
+  },
+  {
+    symbol: "N", name: "Nitrogen", number: 7, era: ["early", "ww1"],
+    yearLabel: "1879–1918", sortYear: 1879, icon: "🧪",
+    war: "Chile fought Peru and Bolivia in the War of the Pacific (1879–1884) over the nitrate-rich Atacama Desert; Bolivia lost its coastline. In WWI, cut off from Chilean nitrate, Germany relied on the Haber–Bosch process, which uses an iron catalyst to pull nitrogen from the air and make ammonia, which was turned into explosives.",
+    course: "Life does the same trick with an iron enzyme: nitrogenase in Trichodesmium turns inert N₂ into usable nitrogen. In GEOL 165’s NFix lecture, one iron atom in nitrogenase can lead to the removal of about 23,000 CO₂ molecules. Iron fixes nitrogen twice — once for bombs, once for plankton.",
+    source: "GEOL 165 Lecture 24 (slide 923); history of the Haber–Bosch process."
+  },
+  {
+    symbol: "Cl", name: "Chlorine", number: 17, era: ["ww1"],
+    yearLabel: "1915", sortYear: 1915, icon: "☠️",
+    war: "At Ypres in April 1915, the German army released chlorine gas, a program led by the same chemist, Fritz Haber, whose process made fixed nitrogen. Haber received the 1918 Nobel Prize in Chemistry for ammonia synthesis.",
+    course: "The same science can feed the world or kill — a theme from the class discussions on who controls science and how it is used.",
+    source: "History of chemical warfare in WWI."
+  },
+  {
+    symbol: "Mn", name: "Manganese", number: 25, era: ["ww1"],
+    yearLabel: "1915", sortYear: 1916, icon: "🪖",
+    war: "The British Brodie helmet was pressed from Hadfield steel, a tough manganese steel.",
+    course: "Manganese sits at the heart of the oxygen-making machinery of photosynthesis, one of the ancient enzymes that run on Fe, Mn and Co — metals the early ocean supplied.",
+    source: "History of the Brodie helmet; GEOL 165 Lecture 18."
+  },
+  {
+    symbol: "As", name: "Arsenic", number: 33, era: ["ww1"],
+    yearLabel: "1918", sortYear: 1918, icon: "⚗️",
+    war: "Lewisite, an arsenic-based blister agent, was developed by the United States in 1918 but arrived too late for combat use. During WWII British scientists developed British Anti-Lewisite (dimercaprol), which became a chelation drug used to treat arsenic and other heavy-metal poisoning.",
+    course: "Arsenic chemistry and toxicity from GEOL 165 (arsenite vs arsenate); chelation as treatment.",
+    source: "History of Lewisite and dimercaprol (BAL)."
+  },
+  {
+    symbol: "Hg", name: "Mercury", number: 80, era: ["early", "ww1"],
+    yearLabel: "1800s–1918", sortYear: 1850, icon: "🧨",
+    war: "Mercury fulminate was used in percussion caps and blasting caps to set off larger charges.",
+    course: "Mercury toxicity depends on its form: organic mercury is the most dangerous, then inorganic, while swallowed elemental mercury is barely absorbed.",
+    source: "History of percussion caps; GEOL 165 Midterm 1 material on mercury."
+  },
+  {
+    symbol: "Zn", name: "Zinc", number: 30, era: ["ww1", "ww2"],
+    yearLabel: "Cartridge brass", sortYear: 1914, icon: "🔫",
+    war: "Rifle and pistol cartridge cases are typically “cartridge brass,” about 70% copper and 30% zinc.",
+    course: "Zinc is one of the “newer” biological metals; modern eukaryotic enzymes and zinc-finger proteins depend on it.",
+    source: "Standard alloy composition; GEOL 165 Lecture 18."
+  },
+  {
+    symbol: "Ni", name: "Nickel", number: 28, era: ["ww2"],
+    yearLabel: "1942–1945", sortYear: 1942, icon: "🪙",
+    war: "Nickel was so important for armor and weapons that U.S. five-cent coins from 1942–1945 were made without nickel (“war nickels”), using silver, copper and manganese instead.",
+    course: "Nickel-iron meteorites (like Tutankhamun’s dagger) carry the same metals that formed in stars.",
+    source: "U.S. Mint history of wartime nickels."
+  },
+  {
+    symbol: "W", name: "Tungsten", number: 74, era: ["ww2"],
+    yearLabel: "1940s", sortYear: 1941, icon: "🎯",
+    war: "Tungsten was needed for armor-piercing cores and hard tool steel; during WWII neutral Portugal and Spain sold tungsten ore (wolframite) to both the Allies and Germany. Tungsten is also one of today’s four conflict minerals.",
+    course: "Rare elements end up concentrated in a few ore deposits by geology, so their supply becomes a strategic weapon.",
+    source: "History of the WWII wolfram trade."
+  },
+  {
+    symbol: "U", name: "Uranium", number: 92, era: ["ww2"],
+    yearLabel: "1945", sortYear: 1945, icon: "☢️",
+    war: "The bomb dropped on Hiroshima (Little Boy) used uranium-235. Later, depleted uranium was used in armor-piercing shells in the 1991 Gulf War and the Balkans, raising long-term health and contamination concerns.",
+    course: "Uranium is made by rapid neutron capture (r-process) in cosmic catastrophes, not in ordinary stars. And grains of uraninite in 2.9-billion-year-old river gravels (Witwatersrand) are evidence that Earth’s early atmosphere lacked oxygen — uraninite dissolves when oxygen is present.",
+    source: "GEOL 165 Lecture 18 (slides 803, 816)."
+  },
+  {
+    symbol: "Pu", name: "Plutonium", number: 94, era: ["ww2", "cold"],
+    yearLabel: "1945", sortYear: 1946, icon: "☢️",
+    war: "The Nagasaki bomb (Fat Man) used plutonium. Atmospheric bomb tests in the 1950s–60s spread fallout worldwide, and that signal in sediments and ice is used as a time marker.",
+    course: "Human activity leaves chemical fingerprints in the environment that scientists can date and trace — like lead in Greenland ice or combustion iron in the ocean.",
+    source: "History of nuclear weapons testing."
+  },
+  {
+    symbol: "Co", name: "Cobalt", number: 27, era: ["cold"],
+    yearLabel: "1950", sortYear: 1950, icon: "💀",
+    war: "In 1950 physicist Leo Szilard described a hypothetical “cobalt bomb” designed to spread long-lived radioactive cobalt-60 — a thought experiment warning about doomsday weapons. It was never built.",
+    course: "Cobalt was abundant in the early, oxygen-poor ocean and is used by ancient enzymes (vitamin B12 contains cobalt).",
+    source: "History of the cobalt-bomb concept; GEOL 165 Lecture 18."
+  },
+  {
+    symbol: "Ta", name: "Tantalum", number: 73, era: ["cold"],
+    yearLabel: "2000s", sortYear: 2000, icon: "📱",
+    war: "Tantalum comes from coltan ore, used in capacitors in phones and electronics. Mining of coltan in eastern Democratic Republic of the Congo has helped fund armed groups, which is why U.S. law requires companies to report conflict-mineral sourcing.",
+    course: "Where metals are found and who controls them is a geological and political question at once.",
+    source: "Dodd-Frank Act Section 1502 (2010)."
+  },
+  {
+    symbol: "Au", name: "Gold", number: 79, era: ["cold"],
+    yearLabel: "2017 discovery", sortYear: 2017, icon: "⭐",
+    war: "Gold has financed wars for thousands of years, and today it is one of the four conflict minerals.",
+    course: "Every gold atom was forged in a cosmic catastrophe like a neutron-star merger. In 2017, gravitational waves (GW170817) caught two neutron stars colliding 130 million light-years away, confirming that such collisions make gold, platinum and uranium.",
+    source: "GEOL 165 Lecture 18 (slide 804)."
+  }
+];
+
+const ERAS = [
+  { key: "ancient", label: "Ancient", range: "before 500 CE" },
+  { key: "early",   label: "Early Modern", range: "1500–1900" },
+  { key: "ww1",     label: "World War I", range: "" },
+  { key: "ww2",     label: "World War II", range: "" },
+  { key: "cold",    label: "Cold War & Modern", range: "" }
+];
+const ERA_COLOR = { ancient: "var(--era-ancient)", early: "var(--era-early)", ww1: "var(--era-ww1)", ww2: "var(--era-ww2)", cold: "var(--era-cold)" };
+const ERA_LABEL = Object.fromEntries(ERAS.map(e => [e.key, e.label]));
+
+/* ---------- All 118 elements ---------- */
+const SYMBOLS = "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og".split(" ");
+const NAMES = "Hydrogen Helium Lithium Beryllium Boron Carbon Nitrogen Oxygen Fluorine Neon Sodium Magnesium Aluminium Silicon Phosphorus Sulfur Chlorine Argon Potassium Calcium Scandium Titanium Vanadium Chromium Manganese Iron Cobalt Nickel Copper Zinc Gallium Germanium Arsenic Selenium Bromine Krypton Rubidium Strontium Yttrium Zirconium Niobium Molybdenum Technetium Ruthenium Rhodium Palladium Silver Cadmium Indium Tin Antimony Tellurium Iodine Xenon Caesium Barium Lanthanum Cerium Praseodymium Neodymium Promethium Samarium Europium Gadolinium Terbium Dysprosium Holmium Erbium Thulium Ytterbium Lutetium Hafnium Tantalum Tungsten Rhenium Osmium Iridium Platinum Gold Mercury Thallium Lead Bismuth Polonium Astatine Radon Francium Radium Actinium Thorium Protactinium Uranium Neptunium Plutonium Americium Curium Berkelium Californium Einsteinium Fermium Mendelevium Nobelium Lawrencium Rutherfordium Dubnium Seaborgium Bohrium Hassium Meitnerium Darmstadtium Roentgenium Copernicium Nihonium Flerovium Moscovium Livermorium Tennessine Oganesson".split(" ");
+
+/* [row, column] in the 18-column grid; row 8 is the spacer, rows 9–10 are La/Ac series */
+function gridPos(z) {
+  if (z === 1) return [1, 1];
+  if (z === 2) return [1, 18];
+  if (z <= 10) return [2, z <= 4 ? z - 2 : z + 8];
+  if (z <= 18) return [3, z <= 12 ? z - 10 : z];
+  if (z <= 36) return [4, z - 18];
+  if (z <= 54) return [5, z - 36];
+  if (z <= 56) return [6, z - 54];
+  if (z <= 71) return [9, z - 54];      // La(57) → col 3 … Lu(71) → col 17
+  if (z <= 86) return [6, z - 68];      // Hf(72) → col 4
+  if (z <= 88) return [7, z - 86];
+  if (z <= 103) return [10, z - 86];    // Ac(89) → col 3 … Lr(103) → col 17
+  return [7, z - 100];                  // Rf(104) → col 4
+}
+
+/* ---------- State ---------- */
+const chrono = [...WAR_ELEMENTS].sort((a, b) => a.sortYear - b.sortYear);
+const bySymbol = Object.fromEntries(WAR_ELEMENTS.map(e => [e.symbol, e]));
+const tileEls = {}, dotEls = {};
+let activeEra = "all", query = "", currentIdx = -1, lastTrigger = null;
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+/* ---------- Filters ---------- */
+function buildFilters() {
+  const box = $("filters");
+  const all = el("button", "filter-btn", "All");
+  all.dataset.era = "all"; all.setAttribute("aria-pressed", "true");
+  box.appendChild(all);
+  ERAS.forEach(e => {
+    const b = el("button", "filter-btn");
+    b.dataset.era = e.key; b.setAttribute("aria-pressed", "false");
+    const sw = el("span", "swatch"); sw.style.background = ERA_COLOR[e.key];
+    b.append(sw, document.createTextNode(e.label + (e.range ? " (" + e.range + ")" : "")));
+    box.appendChild(b);
+  });
+  box.addEventListener("click", ev => {
+    const b = ev.target.closest(".filter-btn"); if (!b) return;
+    activeEra = b.dataset.era;
+    box.querySelectorAll(".filter-btn").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+    applyFilters();
+  });
+}
+
+/* ---------- Periodic table ---------- */
+function buildTable() {
+  const grid = $("ptable");
+  for (let z = 1; z <= 118; z++) {
+    const sym = SYMBOLS[z - 1];
+    const [r, c] = gridPos(z);
+    const f = bySymbol[sym];
+    let t;
+    if (f) {
+      t = el("button", "tile featured");
+      t.type = "button";
+      t.style.setProperty("--c", ERA_COLOR[f.era[0]]);
+      t.setAttribute("aria-label", `${f.name}, ${sym}, element ${z}. ${f.era.map(k => ERA_LABEL[k]).join(" and ")}, ${f.yearLabel}`);
+      t.title = f.name;
+      const ic = el("span", "icon", f.icon); ic.setAttribute("aria-hidden", "true");
+      t.append(el("span", "num", z), ic, el("span", "sym", sym));
+      t.addEventListener("click", () => openPanel(chrono.indexOf(f), t));
+      t.addEventListener("mouseenter", () => highlight(sym, true));
+      t.addEventListener("mouseleave", () => highlight(sym, false));
+      t.addEventListener("focus", () => highlight(sym, true));
+      t.addEventListener("blur", () => highlight(sym, false));
+      tileEls[sym] = t;
+    } else {
+      t = el("div", "tile plain");
+      t.title = `${NAMES[z - 1]} (${z})`;
+      t.setAttribute("aria-hidden", "true");
+      t.append(el("span", "num", z), el("span", "sym", sym));
+    }
+    t.style.gridRow = r; t.style.gridColumn = c;
+    grid.appendChild(t);
+  }
+  [[6, "57–71"], [7, "89–103"]].forEach(([r, txt]) => {
+    const g = el("div", "tile gap", txt); g.setAttribute("aria-hidden", "true");
+    g.style.gridRow = r; g.style.gridColumn = 3; grid.appendChild(g);
+  });
+}
+
+/* ---------- Timeline (piecewise "broken" scale) ---------- */
+const SEGMENTS = [ // [fromYear, toYear, fromPct, toPct, label]
+  [-3000, 0,    0,  22, "1000 yr"],
+  [0,     1500, 22, 32, "500 yr"],
+  [1500,  1900, 32, 50, "100 yr"],
+  [1900,  1950, 50, 80, "10 yr"],
+  [1950,  2025, 80, 100, "25 yr"]
+];
+function yearToPct(y) {
+  for (const [a, b, pa, pb] of SEGMENTS) if (y >= a && y <= b) return pa + (y - a) / (b - a) * (pb - pa);
+  return y < 0 ? 0 : 100;
+}
+function fmtYear(y) { return y < 0 ? `${-y} BCE` : (y === 0 ? "1 CE" : String(y)); }
+
+function buildTimeline() {
+  const tl = $("timeline");
+  const dots = el("div", "tl-dots");
+  const LANE_H = 36, MIN_GAP = 3.6; // percent
+  const lanesLast = [];
+  const placed = chrono.map(f => {
+    const x = yearToPct(f.sortYear);
+    let lane = lanesLast.findIndex(last => x - last >= MIN_GAP);
+    if (lane === -1) { lane = lanesLast.length; lanesLast.push(x); } else lanesLast[lane] = x;
+    return { f, x, lane };
+  });
+  const nLanes = lanesLast.length;
+  dots.style.height = (nLanes * LANE_H + 14) + "px";
+  placed.forEach(({ f, x, lane }) => {
+    const d = el("button", "dot", f.symbol);
+    d.type = "button";
+    d.style.left = x + "%";
+    const bottom = 10 + lane * LANE_H;
+    d.style.bottom = bottom + "px";
+    d.style.setProperty("--stem", bottom + "px");
+    d.style.setProperty("--c", ERA_COLOR[f.era[0]]);
+    d.title = `${f.name} · ${f.yearLabel}`;
+    d.setAttribute("aria-label", `${f.name}, ${f.yearLabel} (timeline)`);
+    d.addEventListener("click", () => openPanel(chrono.indexOf(f), d));
+    d.addEventListener("mouseenter", () => highlight(f.symbol, true));
+    d.addEventListener("mouseleave", () => highlight(f.symbol, false));
+    d.addEventListener("focus", () => highlight(f.symbol, true));
+    d.addEventListener("blur", () => highlight(f.symbol, false));
+    dotEls[f.symbol] = d;
+    dots.appendChild(d);
+  });
+  const axis = el("div", "tl-axis");
+  SEGMENTS.forEach(([a, b, pa, pb, label]) => {
+    const band = el("div", "tl-band");
+    band.style.left = pa + "%"; band.style.width = (pb - pa) + "%";
+    band.appendChild(el("span", null, fmtYear(a) + " – " + fmtYear(b)));
+    axis.appendChild(band);
+  });
+  [-3000, -2000, -1000, 0, 1000, 1500, 1700, 1900, 1925, 1950, 2000, 2025].forEach(y => {
+    const t = el("div", "tl-tick", fmtYear(y));
+    const p = yearToPct(y);
+    t.style.left = p + "%";
+    if (p === 0) t.style.transform = "none";
+    if (p === 100) t.style.transform = "translateX(-100%)";
+    axis.appendChild(t);
+  });
+  SEGMENTS.slice(1).forEach(s => {
+    const br = el("div", "tl-break", "≈"); br.style.left = s[2] + "%";
+    br.setAttribute("aria-hidden", "true"); axis.appendChild(br);
+  });
+  tl.append(dots, axis);
+}
+
+function highlight(sym, on) {
+  tileEls[sym] && tileEls[sym].classList.toggle("hl", on);
+  dotEls[sym] && dotEls[sym].classList.toggle("hl", on);
+}
+
+/* ---------- Filtering & search ---------- */
+function matches(f) {
+  const eraOk = activeEra === "all" || f.era.includes(activeEra);
+  if (!eraOk) return false;
+  if (!query) return true;
+  const hay = [f.symbol, f.name, f.yearLabel, f.war, f.course, f.source, ...f.era.map(k => ERA_LABEL[k])].join(" ").toLowerCase();
+  return query.split(/\s+/).every(w => hay.includes(w));
+}
+function applyFilters() {
+  let n = 0;
+  WAR_ELEMENTS.forEach(f => {
+    const ok = matches(f); if (ok) n++;
+    tileEls[f.symbol].classList.toggle("faded", !ok);
+    dotEls[f.symbol].classList.toggle("faded", !ok);
+  });
+  $("status").textContent = (activeEra === "all" && !query)
+    ? `${WAR_ELEMENTS.length} featured elements`
+    : (n ? `${n} of ${WAR_ELEMENTS.length} shown` : "No matches");
+}
+
+/* ---------- Detail panel ---------- */
+const panel = $("panel");
+function openPanel(idx, trigger) {
+  if (trigger) lastTrigger = trigger;
+  currentIdx = (idx + chrono.length) % chrono.length;
+  const f = chrono[currentIdx];
+  const c = ERA_COLOR[f.era[0]];
+  $("p-tile").style.setProperty("--c", c);
+  $("p-num").textContent = f.number;
+  $("p-sym").textContent = f.symbol;
+  $("p-icon").textContent = f.icon;
+  $("p-name").textContent = f.name;
+  const tags = $("p-tags"); tags.textContent = "";
+  f.era.forEach(k => { const t = el("span", "tag", ERA_LABEL[k]); t.style.setProperty("--c", ERA_COLOR[k]); tags.appendChild(t); });
+  tags.appendChild(el("span", "tag year", f.yearLabel));
+  $("p-war").textContent = f.war;
+  $("p-course").textContent = f.course;
+  $("p-source").textContent = f.source;
+  $("p-pos").textContent = `${currentIdx + 1} / ${chrono.length} · chronological`;
+  Object.values(tileEls).forEach(t => t.classList.remove("active"));
+  Object.values(dotEls).forEach(d => d.classList.remove("active"));
+  tileEls[f.symbol].classList.add("active");
+  dotEls[f.symbol].classList.add("active");
+  panel.querySelector(".panel-body").scrollTop = 0;
+  const wasOpen = panel.classList.contains("open");
+  panel.classList.add("open");
+  panel.setAttribute("aria-hidden", "false");
+  $("scrim").classList.add("show");
+  if (!wasOpen) $("p-close").focus({ preventScroll: true });
+}
+function closePanel() {
+  if (!panel.classList.contains("open")) return;
+  panel.classList.remove("open");
+  panel.setAttribute("aria-hidden", "true");
+  $("scrim").classList.remove("show");
+  Object.values(tileEls).forEach(t => t.classList.remove("active"));
+  Object.values(dotEls).forEach(d => d.classList.remove("active"));
+  currentIdx = -1;
+  if (lastTrigger) lastTrigger.focus({ preventScroll: true });
+}
+$("p-close").addEventListener("click", closePanel);
+$("scrim").addEventListener("click", closePanel);
+$("p-prev").addEventListener("click", () => openPanel(currentIdx - 1));
+$("p-next").addEventListener("click", () => openPanel(currentIdx + 1));
+
+document.addEventListener("keydown", ev => {
+  if (ev.key === "Escape") { closePanel(); return; }
+  if (currentIdx < 0) return;
+  const tag = (ev.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea") return;
+  if (ev.key === "ArrowRight") { ev.preventDefault(); openPanel(currentIdx + 1); }
+  else if (ev.key === "ArrowLeft") { ev.preventDefault(); openPanel(currentIdx - 1); }
+});
+
+/* ---------- Sources ---------- */
+function buildSources() {
+  const map = new Map();
+  chrono.forEach(f => {
+    if (!map.has(f.source)) map.set(f.source, []);
+    map.get(f.source).push(f.symbol);
+  });
+  const ol = $("sources");
+  map.forEach((syms, src) => {
+    const li = el("li", null, src);
+    li.appendChild(el("span", "syms", "[" + syms.join(", ") + "]"));
+    ol.appendChild(li);
+  });
+}
+
+/* ---------- Init ---------- */
+buildFilters();
+buildTable();
+buildTimeline();
+buildSources();
+applyFilters();
+$("search").addEventListener("input", ev => { query = ev.target.value.trim().toLowerCase(); applyFilters(); });
+</script>
+</body>
+</html>
